@@ -1,7 +1,7 @@
-"""Support for Results processing."""
+"""Support for results processing."""
 
-import numpy as np
 from dataclasses import dataclass
+import numpy as np
 
 
 # Data structures for internal results storage.

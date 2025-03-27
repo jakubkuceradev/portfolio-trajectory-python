@@ -1,11 +1,11 @@
-"""Support for result processing."""
+"""Support for results processing."""
 
 from dataclasses import dataclass, field
 import numpy as np
-from . import (
-    ResultData,
+from .result_data import (
+    # ResultData,
     ResultPaths,
-    ResultParameters,
+    # ResultParameters,
     ResultMetrics,
     ResultArray,
     ResultValue,
@@ -17,7 +17,20 @@ class ResultProcessor:
     """Generates or combines structured simulation outpupt."""
 
     percentiles: list[int] = field(default_factory=lambda: [10, 25, 50, 75, 90])
+
     metrics: ResultMetrics = field(init=False)
+    paths: ResultPaths = field(init=False)
+
+    def add_paths(self, paths: ResultPaths):
+        """Add paths data to the ResultProcessor."""
+
+        np.concatenate((self.paths.balances.nominal, paths.balances.nominal), axis=1)
+        np.concatenate((self.paths.balances.real, paths.balances.real), axis=1)
+        np.concatenate((self.paths.returns.nominal, paths.returns.nominal), axis=1)
+        np.concatenate((self.paths.balances.real, paths.balances.real), axis=1)
+
+    def compress(self):
+        pass
 
     def compute_metrics(
         self,
@@ -35,7 +48,7 @@ class ResultProcessor:
         withdrawals = self._compute_withdrawals(cash_flows)
         percentile_balances = self._compute_percentile_balances(balances)
 
-        metrics = ResultMetrics(
+        self.metrics = ResultMetrics(
             percentile_balances=percentile_balances,
             end_balance=end_balance,
             mean_return=mean_return,
@@ -45,7 +58,24 @@ class ResultProcessor:
             withdrawals=withdrawals,
         )
 
-        return metrics
+        return self.metrics
+
+    def _structure_percentile_output(
+        self, nominal_data: np.ndarray, real_data: np.ndarray
+    ) -> dict[int, ResultValue]:
+        """Structure nominal and real data into percentile output using ResultValue."""
+
+        nominal_percentiles = np.percentile(nominal_data, self.percentiles)
+        real_percentiles = np.percentile(real_data, self.percentiles)
+
+        output = {
+            q: ResultValue(nominal=nominal, real=real)
+            for nominal, real, q in zip(
+                nominal_percentiles, real_percentiles, self.percentiles
+            )
+        }
+
+        return output
 
     def _compute_end_balance(self, balances: ResultArray) -> dict[int, ResultValue]:
         """Compute ending balance percentiles."""
@@ -53,17 +83,7 @@ class ResultProcessor:
         real_end = balances.real[-1]
         nominal_end = balances.nominal[-1]
 
-        nominal_percentiles = np.percentile(nominal_end, self.percentiles)
-        real_percentiles = np.percentile(real_end, self.percentiles)
-
-        output = {
-            q: ResultValue(nominal=nominal, real=real)
-            for nominal, real, q in zip(
-                nominal_percentiles, real_percentiles, self.percentiles
-            )
-        }
-
-        return output
+        return self._structure_percentile_output(nominal_end, real_end)
 
     def _compute_mean(self, returns: ResultArray) -> dict[int, ResultValue]:
         """Compute annualized mean return percentiles."""
@@ -71,17 +91,9 @@ class ResultProcessor:
         annualized_nominal_mean = (1 + np.mean(returns.nominal, axis=0)) ** 12 - 1
         annualized_real_mean = (1 + np.mean(returns.real, axis=0)) ** 12 - 1
 
-        nominal_percentiles = np.percentile(annualized_nominal_mean, self.percentiles)
-        real_percentiles = np.percentile(annualized_real_mean, self.percentiles)
-
-        output = {
-            q: ResultValue(nominal=nominal, real=real)
-            for nominal, real, q in zip(
-                nominal_percentiles, real_percentiles, self.percentiles
-            )
-        }
-
-        return output
+        return self._structure_percentile_output(
+            annualized_nominal_mean, annualized_real_mean
+        )
 
     def _compute_volatility(self, returns: ResultArray) -> dict[int, ResultValue]:
         """Compute annualized volatility percentiles."""
@@ -91,19 +103,9 @@ class ResultProcessor:
         ) * np.sqrt(12)
         annualized_real_volatility = np.std(returns.real, axis=0, ddof=1) * np.sqrt(12)
 
-        nominal_percentiles = np.percentile(
-            annualized_nominal_volatility, self.percentiles
+        return self._structure_percentile_output(
+            annualized_nominal_volatility, annualized_real_volatility
         )
-        real_percentiles = np.percentile(annualized_real_volatility, self.percentiles)
-
-        output = {
-            q: ResultValue(nominal=nominal, real=real)
-            for nominal, real, q in zip(
-                nominal_percentiles, real_percentiles, self.percentiles
-            )
-        }
-
-        return output
 
     def _compute_max_drawdown(self, returns: ResultArray) -> dict[int, ResultValue]:
         """Compute maximum drawdown percentiles."""
@@ -118,57 +120,29 @@ class ResultProcessor:
         max_nominal_dd = np.max(nominal_drawdowns, axis=0)
         max_real_dd = np.max(real_drawdowns, axis=0)
 
-        nominal_percentiles = np.percentile(max_nominal_dd, self.percentiles)
-        real_percentiles = np.percentile(max_real_dd, self.percentiles)
-
-        output = {
-            q: ResultValue(nominal=nominal, real=real)
-            for nominal, real, q in zip(
-                nominal_percentiles, real_percentiles, self.percentiles
-            )
-        }
-
-        return output
+        return self._structure_percentile_output(max_nominal_dd, max_real_dd)
 
     def _compute_contributions(self, cash_flows: ResultArray) -> dict[int, ResultValue]:
         """Compute contribution sum percentiles."""
 
-        nominal_contributions = np.where(cash_flows.nominal > 0, cash_flows.nominal, 0)
-        real_contributions = np.where(cash_flows.real > 0, cash_flows.real, 0)
-        nominal_contributions_sum = np.sum(nominal_contributions, axis=0)
-        real_contributions_sum = np.sum(real_contributions, axis=0)
+        nominal_contributions = np.sum(
+            np.where(cash_flows.nominal > 0, cash_flows.nominal, 0)
+        )
+        real_contributions = np.sum(np.where(cash_flows.real > 0, cash_flows.real, 0))
 
-        nominal_percentiles = np.percentile(nominal_contributions_sum, self.percentiles)
-        real_percentiles = np.percentile(real_contributions_sum, self.percentiles)
-
-        output = {
-            q: ResultValue(nominal=nominal, real=real)
-            for nominal, real, q in zip(
-                nominal_percentiles, real_percentiles, self.percentiles
-            )
-        }
-
-        return output
+        return self._structure_percentile_output(
+            nominal_contributions, real_contributions
+        )
 
     def _compute_withdrawals(self, cash_flows: ResultArray) -> dict[int, ResultValue]:
         """Compute withdrawal sum percentiles."""
 
-        nominal_withdrawals = np.where(cash_flows.nominal < 0, -cash_flows.nominal, 0)
-        real_withdrawals = np.where(cash_flows.real < 0, -cash_flows.real, 0)
-        nominal_withdrawals_sum = np.sum(nominal_withdrawals, axis=0)
-        real_withdrawals_sum = np.sum(real_withdrawals, axis=0)
+        nominal_withdrawals = np.sum(
+            np.where(cash_flows.nominal < 0, -cash_flows.nominal, 0)
+        )
+        real_withdrawals = np.sum(np.where(cash_flows.real < 0, -cash_flows.real, 0))
 
-        nominal_percentiles = np.percentile(nominal_withdrawals_sum, self.percentiles)
-        real_percentiles = np.percentile(real_withdrawals_sum, self.percentiles)
-
-        output = {
-            q: ResultValue(nominal=nominal, real=real)
-            for nominal, real, q in zip(
-                nominal_percentiles, real_percentiles, self.percentiles
-            )
-        }
-
-        return output
+        return self._structure_percentile_output(nominal_withdrawals, real_withdrawals)
 
     def _compute_percentile_balances(
         self, balances: ResultArray
