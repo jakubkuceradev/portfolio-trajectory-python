@@ -1,7 +1,7 @@
 """Support for multi-asset portfolio rebalancing."""
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import numpy as np
 from portfolio_trajectory.validation import (
     validate_attribute_types,
@@ -23,10 +23,17 @@ class Rebalancer(ABC):
         """Rebalances portfolio balances according to internal logic."""
         raise NotImplementedError
 
+    @property
+    def num_assets(self):
+        """returns the number of assets of the return model."""
+        raise NotImplementedError
+
 
 @dataclass
 class PlaceholderRebalancer(Rebalancer):
     """Never rebalances and does nothing."""
+
+    _num_assets: int | None = field(default=None)
 
     def should_rebalance(self, balances: np.ndarray, step: int) -> bool:
         """Returns False."""
@@ -35,6 +42,10 @@ class PlaceholderRebalancer(Rebalancer):
     def rebalance(self, balances: np.ndarray, step: int) -> np.ndarray:
         """Does nothing."""
         return balances
+
+    @property
+    def num_assets(self):
+        return self._num_assets
 
 
 @dataclass
@@ -65,3 +76,7 @@ class FixedIntervalRebalancer(Rebalancer):
         )  # (A,) * (P, 1)
 
         return rebalanced_balances  # (P, A)
+
+    @property
+    def num_assets(self):
+        return len(self.weights)
