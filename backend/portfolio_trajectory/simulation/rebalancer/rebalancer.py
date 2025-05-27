@@ -25,6 +25,19 @@ class Rebalancer(ABC):
 
 
 @dataclass
+class PlaceholderRebalancer(Rebalancer):
+    """Never rebalances and does nothing."""
+
+    def should_rebalance(self, balances: np.ndarray, step: int) -> bool:
+        """Returns False."""
+        return False
+
+    def rebalance(self, balances: np.ndarray, step: int) -> np.ndarray:
+        """Does nothing."""
+        return balances
+
+
+@dataclass
 class FixedIntervalRebalancer(Rebalancer):
     """Rebalances a portfolio using fixed step interval and fixed weights."""
 
