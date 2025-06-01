@@ -1,88 +1,72 @@
-"""Test the implementation of Rebalancer."""
+"""Test rebalancer"""
 
-import numpy as np
 import pytest
-from portfolio_trajectory.simulation.rebalancer import FixedIntervalRebalancer
+import numpy as np
+
+from portfolio_trajectory.simulation.rebalancer import PlaceholderRebalancer
+from portfolio_trajectory.types import EngineData, NominalRealArray
 
 
-@pytest.fixture(name="sample_weights")
-def fixture_sample_weights():
-    """Provide sample weights."""
-    return np.array([0.2, 0.5, 0.3])
+@pytest.fixture(name="placeholder_rebalancer_with_assets")
+def fixture_placeholder_rebalancer_with_assets():
+    """Provides a PlaceholderRebalancer instance with 3 assets."""
+    return PlaceholderRebalancer(_num_assets=3)
 
 
-@pytest.fixture(name="sample_balances")
-def fixture_sample_balances():
-    """Provide sample balances."""
-    return np.array(
-        [
-            [[40.0, 40.0, 20.0], [20.0, 20.0, 10.0]],
-            [[80.0, 80.0, 40.0], [40.0, 40.0, 20.0]],
-            [[120.0, 120.0, 60.0], [50.0, 50.0, 25.0]],
-        ]
+@pytest.fixture(name="cashflow_for_rebalancer")
+def fixture_cashflow_for_rebalancer():
+    """Provides sample cashflow for rebalancer tests."""
+    return NominalRealArray(
+        nominal=np.array([50.0, -20.0]), real=np.array([49.0, -19.6])
     )
 
 
-@pytest.fixture(name="sample_interval")
-def fixture_sample_interval():
-    """Provide sample step interval."""
-    return 2
-
-
-def test_fixed_interval_rebalancer_rebalance(
-    sample_weights: np.ndarray, sample_balances: np.ndarray, sample_interval: int
+def test_placeholder_rebalancer_should_rebalance_no_crash(
+    placeholder_rebalancer_with_assets: PlaceholderRebalancer,
+    sample_engine_data: EngineData,
 ):
-    """Test FixedIntervalRebalancer rebalance method."""
-
-    rebalancer = FixedIntervalRebalancer(
-        step_interval=sample_interval, weights=sample_weights
-    )
-
-    expected_rebalanced = np.array(
-        [
-            [[20.0, 50.0, 30.0], [10.0, 25.0, 15.0]],
-            [[40.0, 100.0, 60.0], [20.0, 50.0, 30.0]],
-            [[60.0, 150.0, 90.0], [25.0, 62.5, 37.5]],
-        ]
-    )
-
-    rebalanced = np.empty((3, 2, 3))
-
-    for step, current_balances in enumerate(sample_balances):
-        rebalanced[step] = rebalancer.rebalance(current_balances, step)
-
-    assert (expected_rebalanced[0] == rebalanced[0]).all()
-    assert (expected_rebalanced[1] == rebalanced[1]).all()
-    assert (expected_rebalanced[2] == rebalanced[2]).all()
-    assert (expected_rebalanced == rebalanced).all()
+    """Verifies should_rebalance executes without errors."""
+    rebalancer = placeholder_rebalancer_with_assets
+    step = 0
+    result = rebalancer.should_rebalance(sample_engine_data, step)
+    assert isinstance(result, bool)
 
 
-def test_fixed_interval_rebalancer_usage(
-    sample_weights: np.ndarray, sample_balances: np.ndarray, sample_interval: int
+def test_placeholder_rebalancer_rebalance_no_crash(
+    placeholder_rebalancer_with_assets: PlaceholderRebalancer,
+    sample_engine_data: EngineData,
 ):
-    """Test FixedIntervalRebalancer usage."""
+    """Verifies rebalance executes without errors."""
+    rebalancer = placeholder_rebalancer_with_assets
+    step = 5
+    result = rebalancer.rebalance(sample_engine_data, step)
+    assert isinstance(result, NominalRealArray)
+    assert result.nominal.shape == sample_engine_data.balances.nominal.shape
 
-    rebalancer = FixedIntervalRebalancer(
-        step_interval=sample_interval, weights=sample_weights
+
+def test_placeholder_rebalancer_distribute_cashflow_no_crash(
+    placeholder_rebalancer_with_assets: PlaceholderRebalancer,
+    cashflow_for_rebalancer: NominalRealArray,
+    sample_engine_data: EngineData,
+):
+    """Verifies distribute_cashflow executes without errors."""
+    rebalancer = placeholder_rebalancer_with_assets
+    step = 2
+    result = rebalancer.distribute_cashflow(
+        cashflow_for_rebalancer, sample_engine_data, step
+    )
+    assert isinstance(result, NominalRealArray)
+    assert result.nominal.shape == (
+        cashflow_for_rebalancer.nominal.shape[0],
+        rebalancer.num_assets,
     )
 
-    expected_rebalanced = np.array(
-        [
-            [[20.0, 50.0, 30.0], [10.0, 25.0, 15.0]],
-            [[80.0, 80.0, 40.0], [40.0, 40.0, 20.0]],
-            [[60.0, 150.0, 90.0], [25.0, 62.5, 37.5]],
-        ]
-    )
 
-    rebalanced = np.empty((3, 2, 3))
-
-    for step, current_balances in enumerate(sample_balances):
-        if rebalancer.should_rebalance(current_balances, step):
-            rebalanced[step] = rebalancer.rebalance(current_balances, step)
-        else:
-            rebalanced[step] = current_balances
-
-    assert (expected_rebalanced[0] == rebalanced[0]).all()
-    assert (expected_rebalanced[1] == rebalanced[1]).all()
-    assert (expected_rebalanced[2] == rebalanced[2]).all()
-    assert (expected_rebalanced == rebalanced).all()
+def test_placeholder_rebalancer_num_assets_no_crash(
+    placeholder_rebalancer_with_assets: PlaceholderRebalancer,
+):
+    """Verifies num_assets property accesses without errors."""
+    rebalancer = placeholder_rebalancer_with_assets
+    num_assets = rebalancer.num_assets
+    assert isinstance(num_assets, int)
+    assert num_assets > 0
